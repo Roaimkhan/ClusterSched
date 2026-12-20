@@ -43,11 +43,16 @@ static sf::Color lighter(sf::Color c) {
   int r = c.r + 55 > 255 ? 255 : c.r + 55;
   int g = c.g + 55 > 255 ? 255 : c.g + 55;
   int b = c.b + 55 > 255 ? 255 : c.b + 55;
-  return sf::Color((sf::Uint8)r, (sf::Uint8)g, (sf::Uint8)b);
+  // plain unsigned char converts to both SFML color types (2.x Uint8, 3.x fixed-width)
+  return sf::Color((unsigned char)r, (unsigned char)g, (unsigned char)b);
 }
 
 bool Gui::loadFont(const char* path) {
+#if SFML_VERSION_MAJOR >= 3
+  if (!font.openFromFile(path)) {  // SFML 3 renamed loadFromFile
+#else
   if (!font.loadFromFile(path)) {
+#endif
     fprintf(stderr, "ClusterSched: cannot load font file %s\n", path);
     return false;
   }
@@ -56,11 +61,16 @@ bool Gui::loadFont(const char* path) {
 
 void Gui::drawText(sf::RenderWindow& w, const char* str, float x, float y, unsigned size,
                    sf::Color c) {
+#if SFML_VERSION_MAJOR >= 3
+  // SFML 3 Text has no default constructor or setFont; the font goes in the ctor.
+  sf::Text t(font, str, size);
+#else
   sf::Text t;
   t.setFont(font);
   t.setString(str);
   t.setCharacterSize(size);
-  t.setPosition(x, y);
+#endif
+  t.setPosition(sf::Vector2f(x, y));  // Vector2f overload exists in both versions
   t.setFillColor(c);
   w.draw(t);
 }
@@ -68,7 +78,7 @@ void Gui::drawText(sf::RenderWindow& w, const char* str, float x, float y, unsig
 void Gui::fillRect(sf::RenderWindow& w, float x, float y, float bw, float bh, sf::Color c) {
   if (bw <= 0 || bh <= 0) return;
   sf::RectangleShape r(sf::Vector2f(bw, bh));
-  r.setPosition(x, y);
+  r.setPosition(sf::Vector2f(x, y));  // Vector2f overload exists in both versions
   r.setFillColor(c);
   w.draw(r);
 }

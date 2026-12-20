@@ -49,3 +49,12 @@ taken, per section 18 of the spec.
 15. **`docs/documentation.md`** is the handbook documentation page of section
     10 deliverable 4, and **`docs/policy-comparison.md`** records the
     section 17 requirement to log both policies' numbers for `jobs_large`.
+16. **The GUI compiles against both SFML 2.x and SFML 3.x.** Section 0
+    requires SFML 2.x, so that remains the primary code path; the developer
+    machine had SFML 3 installed in `/usr/local`, so `src/Gui.cpp` and
+    `src/main.cpp` carry small `#if SFML_VERSION_MAJOR >= 3` guards for the
+    SFML 3 renames (openFromFile, Text constructor, Vector2f positions,
+    VideoMode(Vector2u), optional pollEvent with is/getIf, Mouse::Button).
+    Verified with `-fsyntax-only` against the real 2.5.1, 2.6.1 and 3.0.1
+    headers. No algorithmic or spec-visible behaviour differs between the
+    two paths.

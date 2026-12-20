@@ -44,8 +44,14 @@ Complexity table and justification: [docs/complexity.md](docs/complexity.md).
 
 ## Installation / How to Run
 
-Requirements: a C++17 compiler, GNU make, SFML 2.x development libraries
-(`libsfml-dev` on Debian/Ubuntu).
+Requirements: a C++17 compiler, GNU make, and **SFML 2.x or SFML 3.x**
+development libraries (`libsfml-dev` on Debian/Ubuntu ships 2.x; a source
+build in `/usr/local` is typically 3.x). The GUI source compiles against
+both: the SFML 2 code path matches the spec exactly, and small
+`#if SFML_VERSION_MAJOR >= 3` guards cover the SFML 3 API renames
+(`Font::openFromFile`, `Text(font, ...)`, `Vector2f` positions,
+`VideoMode(Vector2u)`, optional-returning `pollEvent` with `is/getIf`,
+`Mouse::Button::Left`).
 
 ```bash
 # build the GUI application and the test binary
