@@ -70,6 +70,17 @@ The window opens on `data/nodes.txt` + `data/jobs_small.txt`. Top-bar
 buttons: Start/Pause, Step, Speed, Policy, Aging (priority only), Dataset,
 Add Random Job, Save Report.
 
+**Troubleshooting - `undefined reference to sf::...` at link time:** your
+SFML headers and libraries are different versions (for example SFML 3
+headers in `/usr/local/include` next to SFML 2 libraries from
+`libsfml-dev`). The Makefile auto-detects a local SFML under
+`/usr/local/lib*` and links it with `-L`/`-rpath` so both sides match;
+otherwise it links the system SFML 2. If the error persists, make sure
+headers and libraries come from the same install (`sudo apt install
+libsfml-dev` for the system version, or remove the local copy under
+`/usr/local/include/SFML` + `/usr/local/lib/libsfml*`), then `make clean
+&& make`.
+
 ## Input Format
 
 `data/nodes.txt` - one node per line, `#` comments allowed:
