@@ -78,7 +78,6 @@ AVLTree::AvlNode* AVLTree::removeRec(AvlNode* r, Node* n) {
     r->right = removeRec(r->right, n);
     return rebalance(r);
   }
-  // Found the node to delete.
   if (r->left == nullptr) {
     AvlNode* rr = r->right;
     delete r;
@@ -89,7 +88,6 @@ AVLTree::AvlNode* AVLTree::removeRec(AvlNode* r, Node* n) {
     delete r;
     return ll;
   }
-  // Two children: move the in-order successor's payload up, then delete it below.
   AvlNode* succ = findMin(r->right);
   r->node = succ->node;
   r->right = removeRec(r->right, succ->node);

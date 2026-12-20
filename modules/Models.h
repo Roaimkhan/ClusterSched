@@ -1,7 +1,5 @@
 #pragma once
 
-// Models.h - shared Job / Node data model (spec section 4).
-
 enum Policy { POLICY_PRIORITY, POLICY_FCFS };
 
 enum Status { NOT_SUBMITTED, WAITING_DEPS, PENDING, RUNNING, DONE, REJECTED };
@@ -9,15 +7,15 @@ enum Status { NOT_SUBMITTED, WAITING_DEPS, PENDING, RUNNING, DONE, REJECTED };
 struct Job {
   int id;
   char name[32];
-  int gpus, memGB, duration, priority;  // priority 1 (low) to 5 (high); duration >= 1 tick
+  int gpus, memGB, duration, priority;
   int submitTick;
-  int readyTick;                        // tick it entered the pending heap, -1 until then
-  int startTick, endTick, nodeId;       // -1 until set
-  int indegree;                         // unfinished parents (dependency counter)
-  int kahnIn;                           // scratch copy used only by the cycle check
-  int effPriority;                      // priority plus aging bonus, used by the comparator
+  int readyTick;
+  int startTick, endTick, nodeId;
+  int indegree;
+  int kahnIn;
+  int effPriority;
   Status status;
-  char reason[48];                      // why REJECTED, empty otherwise
+  char reason[48];
 };
 
 struct Node {

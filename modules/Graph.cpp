@@ -18,7 +18,6 @@ void Graph::addEdge(int parentId, int childId) {
     adj.put(parentId, fresh);
     return;
   }
-  // Append so the table's stored head pointer never has to be replaced.
   Edge* cur = head;
   while (cur->next != nullptr) cur = cur->next;
   cur->next = fresh;

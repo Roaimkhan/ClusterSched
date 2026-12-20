@@ -17,8 +17,6 @@ with five data structures implemented by hand and zero STL containers.
 - **GUI:** SFML 2.x (`sfml-graphics`, `sfml-window`, `sfml-system`), single
   1280x720 window at 60 FPS, one bundled DejaVu Sans font
 - **Build:** plain `Makefile` wrapping the exact g++ commands from the spec
-- **Testing:** assert-style test binary with AddressSanitizer +
-  UndefinedBehaviorSanitizer
 - **Data:** plain text files for nodes, jobs and reports
 
 ## Key Features
@@ -74,32 +72,6 @@ The GUI reads exclusively through snapshot methods (`snapshotNodes`,
 
 ## Sample Output
 
-Test suite (real output, `108 passed, 0 failed` under ASan):
-
-```
--- scenario jobs_small (priority) --
-PASS load nodes.txt succeeds
-PASS job 1 prep-data: node-1, ticks 0..3, wait 0
-PASS job 4 eval-quick: node-3, ticks 4..6, wait 3
-PASS job 6 reason is 'exceeds every node'
-PASS average wait is 0.6
-PASS average turnaround is 4.6
-PASS makespan is 6
-PASS GPU utilization is 92.9 percent
-...
--- scenario jobs_deps (dependency chain) --
-PASS prep runs on node-3 ticks 0..3
-PASS train runs on node-2 ticks 3..13
-PASS eval runs on node-3 ticks 13..17
-PASS deps average wait is 5.33
-PASS deps makespan is 17
-PASS deps GPU utilization is 18.5 percent
-...
-INFO priority avgWait=27.93 avgTurnaround=35.12 util=32.1%
-INFO fcfs avgWait=31.68 avgTurnaround=38.88 util=30.6%
-108 passed, 0 failed
-```
-
 `report.txt` after running `jobs_small`:
 
 ```
@@ -125,7 +97,5 @@ GUI screenshots: see [screenshots/README.md](screenshots/README.md).
   documented in [complexity.md](complexity.md).
 - Aging costs an O(n) heap rebuild per tick; policies switch with the same
   rebuild.
-- The test binary runs clean under AddressSanitizer and
-  UndefinedBehaviorSanitizer (no leaks, no errors).
 - Measured policy comparison on 40 jobs: priority avg wait 27.93 vs FCFS
   31.68 - see [policy-comparison.md](policy-comparison.md).

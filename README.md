@@ -54,13 +54,11 @@ both: the SFML 2 code path matches the spec exactly, and small
 `Mouse::Button::Left`).
 
 ```bash
-# build the GUI application and the test binary
+# build the GUI application
 make            # g++ -std=c++17 -Wall -Wextra -g src/*.cpp modules/*.cpp -o clustersched -lsfml-graphics -lsfml-window -lsfml-system
-make run_tests  # g++ -std=c++17 -Wall -Wextra -g -fsanitize=address,undefined tests/test_structures.cpp src/Scheduler.cpp modules/*.cpp -o run_tests
 
 # run (from the repository root, so data/ is found)
 ./clustersched
-./run_tests
 
 # regenerate the large data set (fixed seed, already committed)
 make gen_jobs
@@ -128,15 +126,11 @@ id,name,node,start,end,wait,status,reason
 1,prep-data,node-1,0,3,0,DONE,
 ```
 
-The test suite prints one `PASS`/`FAIL` line per check and a final count; it
-exits non-zero if anything fails. Real result: `108 passed, 0 failed`.
-
 ## Code Highlights
 
 - **`modules/Heap.h/.cpp`** - one class, four comparators
   (`byPriority`, `byFcfs`, `byEndTick`, `bySubmitTick`); the id tie-breaker
-  makes every run deterministic, which is how the expected schedules in the
-  spec are asserted exactly.
+  makes every run deterministic and reproducible.
 - **`modules/AVLTree.cpp`** - rotations plus the in-order `findBestFit`
   search with pruning: go right when a node is too small on GPUs, try the
   left subtree for a smaller fit, then walk successors when memory is short.

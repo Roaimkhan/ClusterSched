@@ -25,7 +25,7 @@ bool fileParseNode(const char* line, Node* out) {
   if (sscanf(line, "%31s %d %d", name, &gpus, &mem) != 3) return false;
   if (gpus <= 0 || mem <= 0) return false;
   snprintf(out->name, sizeof(out->name), "%s", name);
-  out->id = 0;  // assigned by loadNodes in file order
+  out->id = 0;
   out->totalGPUs = gpus;
   out->freeGPUs = gpus;
   out->totalMem = mem;
@@ -61,7 +61,6 @@ bool fileParseJob(const char* line, Job* out, char* depsOut, int depsCap) {
   return true;
 }
 
-// Status enum as the report's short string. O(1).
 static const char* statusName(Status s) {
   switch (s) {
     case NOT_SUBMITTED: return "NOT_SUBMITTED";
@@ -74,7 +73,6 @@ static const char* statusName(Status s) {
   return "?";
 }
 
-// Sorts rows by job id (insertion sort; tables are small). O(n^2).
 static void sortRowsById(Job** rows, int n) {
   for (int i = 1; i < n; i++) {
     Job* key = rows[i];
@@ -87,7 +85,6 @@ static void sortRowsById(Job** rows, int n) {
   }
 }
 
-// Node display name for id, or "-". O(1) average.
 static const char* nodeNameOf(const HashTable<Node*>& nodes, int nodeId) {
   if (nodeId < 0) return "-";
   Node* n = nullptr;
