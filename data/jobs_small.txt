@@ -1,0 +1,7 @@
+# id name gpus memGB duration priority submitTick deps
+1 prep-data 0 16 3 2 0 -
+2 train-big 8 200 6 5 0 -
+3 train-mid 4 64 5 4 0 -
+4 eval-quick 1 8 2 3 1 -
+5 train-small 2 32 4 1 0 -
+6 oversize 16 64 2 3 0 -

@@ -1,0 +1,4 @@
+# name gpus memGB
+node-1 8 256
+node-2 4 128
+node-3 2 64
