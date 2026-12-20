@@ -1,3 +1,9 @@
 build/
 *.o
 *.out
+run_tests
+clustersched
+gen_jobs
+report.txt
+report.csv
+*.zip

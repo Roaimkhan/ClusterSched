@@ -1,32 +1,146 @@
-#include <iostream>
+// main.cpp - window loop; owns the Scheduler and wires the GUI buttons to it
+// (spec sections 16 and 17). Only this file and Gui.cpp include SFML.
 
-#include "scheduler.hpp"
+#include <SFML/Graphics.hpp>
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+
+#include "Gui.h"
+#include "Scheduler.h"
+
+// Hard-coded data set list so no file dialog is needed (spec section 16).
+struct Dataset {
+  const char* label;
+  const char* path;
+};
+static const Dataset kDatasets[] = {
+    {"small", "data/jobs_small.txt"},
+    {"deps", "data/jobs_deps.txt"},
+    {"cycle", "data/jobs_cycle.txt"},
+    {"large", "data/jobs_large.txt"},
+};
+static const int kDatasetCount = 4;
+static const float kSpeeds[3] = {1.0f, 0.5f, 0.2f};
+static const char* kSpeedLabels[3] = {"1x", "2x", "5x"};
+
+// Builds a random job for Add Random Job (8-GPU jobs are rare). O(1).
+static Job randomJob(int id) {
+  Job j;
+  memset(&j, 0, sizeof(Job));
+  j.id = id;
+  snprintf(j.name, sizeof(j.name), "job-%d", id);
+  static const int gpuChoices[5] = {0, 1, 2, 4, 8};
+  int r = rand() % 100;
+  int pick = r < 15 ? 0 : (r < 45 ? 1 : (r < 75 ? 2 : (r < 95 ? 3 : 4)));
+  j.gpus = gpuChoices[pick];
+  j.memGB = 8 + rand() % 193;
+  j.duration = 2 + rand() % 11;
+  j.priority = 1 + rand() % 5;
+  j.submitTick = 0;
+  j.readyTick = -1;
+  j.startTick = -1;
+  j.endTick = -1;
+  j.nodeId = -1;
+  j.indegree = 0;
+  j.kahnIn = 0;
+  j.effPriority = j.priority;
+  j.status = NOT_SUBMITTED;
+  j.reason[0] = '\0';
+  return j;
+}
+
+// Loads a data set into a fresh scheduler state; keeps warnings in lastMessage. O(J log J).
+static void loadDataset(Scheduler& sched, int idx) {
+  sched.reset();
+  sched.loadNodes("data/nodes.txt");
+  bool ok = sched.loadJobs(kDatasets[idx].path);
+  if (ok && sched.lastMessage[0] == '\0') {
+    snprintf(sched.lastMessage, sizeof(sched.lastMessage), "loaded %s", kDatasets[idx].path);
+  }
+}
 
 int main() {
-    using namespace clustersched;
+  srand((unsigned)time(nullptr));
 
-    std::vector<Node> nodes = {
-        {0, "node-0", 16, 32768, {}},
-        {1, "node-1", 8, 16384, {}},
-    };
+  Scheduler sched;
+  Gui gui;
+  if (!gui.loadFont("data/font.ttf")) return 1;
 
-    std::vector<Job> jobs = {
-        {101, "train-resnet", 4, 8192},
-        {102, "infer-batch", 2, 4096},
-        {103, "big-job", 32, 65536},  // won't fit anywhere
-    };
+  AppState st;
+  st.running = false;
+  st.speedIdx = 0;
+  st.datasetIdx = 0;
+  st.agingOn = false;
+  st.secondsPerTick = kSpeeds[0];
+  st.randomJobSeq = 1000;
 
-    for (const auto& job : jobs) {
-        if (schedule_job(job, nodes)) {
-            std::cout << "scheduled job " << job.id << " (" << job.name << ")\n";
-        } else {
-            std::cout << "rejected job " << job.id << " (" << job.name << ")\n";
+  sched.loadNodes("data/nodes.txt");
+  bool ok = sched.loadJobs(kDatasets[0].path);
+  if (ok && sched.lastMessage[0] == '\0') {
+    snprintf(sched.lastMessage, sizeof(sched.lastMessage), "loaded %s", kDatasets[0].path);
+  }
+
+  sf::RenderWindow window(sf::VideoMode(1280, 720),
+                          "ClusterSched - AI Computing Resource Allocation");
+  window.setFramerateLimit(60);
+  sf::Clock clock;
+  float acc = 0.0f;
+
+  while (window.isOpen()) {
+    sf::Event event;
+    while (window.pollEvent(event)) {
+      if (event.type == sf::Event::Closed) window.close();
+      if (event.type == sf::Event::MouseButtonPressed &&
+          event.mouseButton.button == sf::Mouse::Left) {
+        int btn = gui.hitTest(event.mouseButton.x, event.mouseButton.y, sched);
+        if (btn == BTN_START) {
+          if (!sched.isFinished()) st.running = !st.running;
+        } else if (btn == BTN_STEP) {
+          sched.step();
+        } else if (btn == BTN_SPEED) {
+          st.speedIdx = (st.speedIdx + 1) % 3;
+          st.secondsPerTick = kSpeeds[st.speedIdx];
+        } else if (btn == BTN_POLICY) {
+          sched.setPolicy(sched.getPolicy() == POLICY_PRIORITY ? POLICY_FCFS : POLICY_PRIORITY);
+        } else if (btn == BTN_AGING) {
+          st.agingOn = !st.agingOn;
+          sched.setAging(st.agingOn);
+        } else if (btn == BTN_DATASET) {
+          st.running = false;
+          st.datasetIdx = (st.datasetIdx + 1) % kDatasetCount;
+          loadDataset(sched, st.datasetIdx);
+        } else if (btn == BTN_ADDJOB) {
+          st.running = false;
+          Job j = randomJob(st.randomJobSeq++);
+          sched.addJob(j);
+          if (sched.lastMessage[0] == '\0') {
+            snprintf(sched.lastMessage, sizeof(sched.lastMessage), "added %s at tick %d", j.name,
+                     sched.tick());
+          }
+        } else if (btn == BTN_SAVE) {
+          bool saved = sched.saveReport("report.txt", "report.csv");
+          snprintf(sched.lastMessage, sizeof(sched.lastMessage), saved ? "saved report.txt and report.csv"
+                                                                      : "save report failed");
         }
+      }
     }
 
-    for (const auto& node : nodes) {
-        std::cout << node.hostname << ": " << node.cpu_cores << " cores free, "
-                  << node.memory_mb << " MB free\n";
+    float dt = clock.restart().asSeconds();
+    if (st.running && !sched.isFinished()) {
+      acc += dt;
+      while (acc >= st.secondsPerTick) {
+        sched.step();
+        acc -= st.secondsPerTick;
+      }
     }
-    return 0;
+    if (sched.isFinished()) st.running = false;  // auto-pause at the end
+
+    window.clear(sf::Color(28, 30, 38));
+    gui.drawAll(window, sched, st);
+    window.display();
+  }
+  return 0;
 }
