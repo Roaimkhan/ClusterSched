@@ -11,6 +11,8 @@
 #include "../modules/Heap.h"
 #include "../modules/HashTable.h"
 #include "../modules/AVLTree.h"
+#include "../modules/Graph.h"
+#include "../src/Scheduler.h"
 
 static int gPassed = 0;
 static int gFailed = 0;
@@ -255,11 +257,281 @@ static void testAvl() {
   check(drain.collect(out, 100) == 0, "clear empties the tree");
 }
 
+// --------------------------------------------------------------- Graph tests
+
+static void testGraph() {
+  printf("-- Graph --\n");
+  Graph g;
+  g.addEdge(1, 2);
+  g.addEdge(2, 3);
+  g.addEdge(1, 3);
+  Graph::Edge* e = g.children(1);
+  check(e != nullptr && e->child == 2 && e->next != nullptr && e->next->child == 3,
+        "graph keeps children in insertion order");
+  check(g.children(99) == nullptr, "graph children of unknown parent is nullptr");
+
+  Job j1 = makeJob(1, 1, 0);
+  Job j2 = makeJob(2, 1, 0);
+  Job j3 = makeJob(3, 1, 0);
+  Job j4 = makeJob(4, 1, 0);
+  HashTable<Job*> jobs;
+  jobs.put(1, &j1);
+  jobs.put(2, &j2);
+  jobs.put(3, &j3);
+  jobs.put(4, &j4);
+
+  // DAG: 1 -> 2 -> 3, 1 -> 3, isolated 4
+  j1.indegree = 0; j2.indegree = 1; j3.indegree = 2; j4.indegree = 0;
+  Graph dag;
+  dag.addEdge(1, 2);
+  dag.addEdge(1, 3);
+  dag.addEdge(2, 3);
+  int processed = dag.kahnPass(jobs);
+  check(processed == 4, "kahn processes every job of a DAG");
+  check(j1.kahnIn == 0 && j2.kahnIn == 0 && j3.kahnIn == 0 && j4.kahnIn == 0,
+        "kahnIn is zero for all jobs after a DAG pass");
+
+  // cycle 1 <-> 2, job 4 hangs behind job 1, job 3 isolated
+  j1.indegree = 1; j2.indegree = 1; j3.indegree = 0; j4.indegree = 1;
+  Graph cyc;
+  cyc.addEdge(1, 2);
+  cyc.addEdge(2, 1);
+  cyc.addEdge(1, 4);
+  processed = cyc.kahnPass(jobs);
+  check(processed == 1, "kahn skips cycle members and counts the rest");
+  check(j1.kahnIn > 0 && j2.kahnIn > 0, "cycle jobs left with kahnIn > 0");
+  check(j4.kahnIn > 0, "job behind a cycle left with kahnIn > 0");
+  check(j3.kahnIn == 0, "isolated job processed by kahn");
+
+  cyc.clear();
+  check(cyc.children(1) == nullptr, "clear empties every edge list");
+}
+
+// -------------------------------------------------------- scenario tests (17)
+
+// Runs the scheduler until finished, with a safety cap. O(ticks * k log n).
+static void runToFinish(Scheduler& s) {
+  int guard = 0;
+  while (!s.isFinished() && guard < 100000) {
+    s.step();
+    guard++;
+  }
+}
+
+// Finds a job by id inside the completed log. O(n).
+static Job* completedById(const Scheduler& s, int id) {
+  const Queue<Job*>& log = s.completedLog();
+  for (int i = 0; i < log.size(); i++) {
+    Job* j = nullptr;
+    if (log.at(i, j) && j->id == id) return j;
+  }
+  return nullptr;
+}
+
+// Writes a scratch input file for the error-handling tests. O(length).
+static void writeTextFile(const char* path, const char* text) {
+  FILE* f = fopen(path, "w");
+  if (f == nullptr) return;
+  fputs(text, f);
+  fclose(f);
+}
+
+static void testScenarioSmall() {
+  printf("-- scenario jobs_small (priority) --\n");
+  Scheduler s;
+  check(s.loadNodes("data/nodes.txt"), "load nodes.txt succeeds");
+  check(s.loadJobs("data/jobs_small.txt"), "load jobs_small.txt succeeds");
+  check(s.tick() == 0, "fresh scheduler is at tick 0");
+  check(s.snapshotNodes(nullptr, 0) == 3, "three nodes loaded");
+  check(s.snapshotPending(nullptr, 0) == 0, "nothing pending before the first tick");
+
+  s.step();  // tick 0 -> schedules the four jobs that fit
+  Job* run[64];
+  int nRun = s.snapshotRunning(run, 64);
+  check(nRun == 4, "four jobs running after tick 0");
+  check(s.snapshotPending(run, 64) == 0, "nothing pending after tick 0 (job 4 not submitted yet)");
+  s.step();  // tick 1 -> job 4 submits but cannot fit
+  check(s.snapshotPending(run, 64) == 1, "job 4 pending after tick 1 (no fit yet)");
+  runToFinish(s);
+
+  Job* j1 = completedById(s, 1);
+  Job* j2 = completedById(s, 2);
+  Job* j3 = completedById(s, 3);
+  Job* j4 = completedById(s, 4);
+  Job* j5 = completedById(s, 5);
+  check(j1 != nullptr && j1->nodeId == 1 && j1->startTick == 0 && j1->endTick == 3 &&
+            j1->startTick - j1->submitTick == 0,
+        "job 1 prep-data: node-1, ticks 0..3, wait 0");
+  check(j2 != nullptr && j2->nodeId == 1 && j2->startTick == 0 && j2->endTick == 6 &&
+            j2->startTick - j2->submitTick == 0,
+        "job 2 train-big: node-1, ticks 0..6, wait 0");
+  check(j3 != nullptr && j3->nodeId == 2 && j3->startTick == 0 && j3->endTick == 5 &&
+            j3->startTick - j3->submitTick == 0,
+        "job 3 train-mid: node-2, ticks 0..5, wait 0");
+  check(j4 != nullptr && j4->nodeId == 3 && j4->startTick == 4 && j4->endTick == 6 &&
+            j4->startTick - j4->submitTick == 3,
+        "job 4 eval-quick: node-3, ticks 4..6, wait 3");
+  check(j5 != nullptr && j5->nodeId == 3 && j5->startTick == 0 && j5->endTick == 4 &&
+            j5->startTick - j5->submitTick == 0,
+        "job 5 train-small: node-3, ticks 0..4, wait 0");
+  Node* n1 = s.getNode(1);
+  check(n1 != nullptr && strcmp(n1->name, "node-1") == 0, "node ids map to file order names");
+
+  Job* j6 = s.getJob(6);
+  check(j6 != nullptr && j6->status == REJECTED, "job 6 oversize is REJECTED");
+  check(j6 != nullptr && strcmp(j6->reason, "exceeds every node") == 0,
+        "job 6 reason is 'exceeds every node'");
+
+  Metrics m = s.metrics();
+  check(m.done == 5 && m.rejected == 1 && m.total == 6, "metrics: done 5, rejected 1, total 6");
+  check(fabs(m.avgWait - 0.6) < 0.05, "average wait is 0.6");
+  check(fabs(m.avgTurnaround - 4.6) < 0.05, "average turnaround is 4.6");
+  check(m.makespan == 6, "makespan is 6");
+  check(fabs(m.gpuUtilPct - 92.9) < 0.05, "GPU utilization is 92.9 percent");
+
+  check(s.saveReport("/tmp/clustersched_report.txt", "/tmp/clustersched_report.csv"),
+        "saveReport writes both files");
+  FILE* rf = fopen("/tmp/clustersched_report.txt", "r");
+  bool foundPolicy = false;
+  bool foundMetrics = false;
+  if (rf != nullptr) {
+    char lineBuf[256];
+    while (fgets(lineBuf, sizeof(lineBuf), rf) != nullptr) {
+      if (strncmp(lineBuf, "Policy: priority", 16) == 0) foundPolicy = true;
+      if (strncmp(lineBuf, "done=5 rejected=1 total=6", 25) == 0) foundMetrics = true;
+    }
+    fclose(rf);
+  }
+  check(foundPolicy && foundMetrics, "report.txt contains policy and metric summary");
+  FILE* cf = fopen("/tmp/clustersched_report.csv", "r");
+  bool foundHeader = false;
+  if (cf != nullptr) {
+    char lineBuf[256];
+    if (fgets(lineBuf, sizeof(lineBuf), cf) != nullptr) {
+      if (strncmp(lineBuf, "id,name,node,start,end,wait,status,reason", 41) == 0)
+        foundHeader = true;
+    }
+    fclose(cf);
+  }
+  check(foundHeader, "report.csv starts with the header line");
+}
+
+static void testScenarioFcfs() {
+  printf("-- scenario jobs_small (fcfs toggle) --\n");
+  Scheduler s;
+  s.loadNodes("data/nodes.txt");
+  s.loadJobs("data/jobs_small.txt");
+  s.setPolicy(POLICY_FCFS);
+  check(s.getPolicy() == POLICY_FCFS, "setPolicy switches to FCFS");
+  runToFinish(s);
+  Job* j1 = completedById(s, 1);
+  check(j1 != nullptr && j1->nodeId == 3, "FCFS puts job 1 on node-3 instead of node-1");
+  Metrics m = s.metrics();
+  check(m.done == 5 && fabs(m.avgWait - 0.6) < 0.05 && fabs(m.avgTurnaround - 4.6) < 0.05 &&
+            m.makespan == 6 && fabs(m.gpuUtilPct - 92.9) < 0.05,
+        "FCFS metrics are identical on jobs_small");
+}
+
+static void testScenarioDeps() {
+  printf("-- scenario jobs_deps (dependency chain) --\n");
+  Scheduler s;
+  s.loadNodes("data/nodes.txt");
+  check(s.loadJobs("data/jobs_deps.txt"), "load jobs_deps.txt succeeds");
+  Job* wait[64];
+  check(s.snapshotWaitingDeps(wait, 64) == 0, "nothing waiting before the first tick");
+  s.step();
+  check(s.snapshotWaitingDeps(wait, 64) == 2, "two jobs waiting on deps after tick 0");
+  runToFinish(s);
+  Job* j1 = completedById(s, 1);
+  Job* j2 = completedById(s, 2);
+  Job* j3 = completedById(s, 3);
+  check(j1 != nullptr && j1->nodeId == 3 && j1->startTick == 0 && j1->endTick == 3,
+        "prep runs on node-3 ticks 0..3");
+  check(j2 != nullptr && j2->nodeId == 2 && j2->startTick == 3 && j2->endTick == 13,
+        "train runs on node-2 ticks 3..13");
+  check(j3 != nullptr && j3->nodeId == 3 && j3->startTick == 13 && j3->endTick == 17,
+        "eval runs on node-3 ticks 13..17");
+  Metrics m = s.metrics();
+  check(m.done == 3 && m.rejected == 0, "deps: all three jobs done");
+  check(fabs(m.avgWait - 5.33) < 0.05, "deps average wait is 5.33");
+  check(fabs(m.avgTurnaround - 11.0) < 0.05, "deps average turnaround is 11.0");
+  check(m.makespan == 17, "deps makespan is 17");
+  check(fabs(m.gpuUtilPct - 18.5) < 0.05, "deps GPU utilization is 18.5 percent");
+}
+
+static void testScenarioCycle() {
+  printf("-- scenario jobs_cycle (cycle detection) --\n");
+  Scheduler s;
+  s.loadNodes("data/nodes.txt");
+  check(s.loadJobs("data/jobs_cycle.txt"), "load jobs_cycle.txt succeeds");
+  Job* j1 = s.getJob(1);
+  Job* j2 = s.getJob(2);
+  check(j1 != nullptr && j1->status == REJECTED && strcmp(j1->reason, "dependency cycle") == 0,
+        "job 1 rejected with reason 'dependency cycle'");
+  check(j2 != nullptr && j2->status == REJECTED && strcmp(j2->reason, "dependency cycle") == 0,
+        "job 2 rejected with reason 'dependency cycle'");
+  runToFinish(s);
+  Job* j3 = completedById(s, 3);
+  check(j3 != nullptr && j3->nodeId == 3 && j3->startTick == 0 && j3->endTick == 2,
+        "job 3 runs on node-3 ticks 0..2");
+  Metrics m = s.metrics();
+  check(m.done == 1 && m.rejected == 2, "cycle file: done 1, rejected 2");
+}
+
+static void testErrorHandling() {
+  printf("-- error handling --\n");
+  // malformed line (letters in a number field)
+  writeTextFile("/tmp/clustersched_bad_line.txt",
+                "# id name gpus memGB duration priority submitTick deps\n"
+                "1 good-job 2 32 4 3 0 -\n"
+                "2 bad-job x 32 4 3 0 -\n");
+  Scheduler s1;
+  s1.loadNodes("data/nodes.txt");
+  bool loaded = s1.loadJobs("/tmp/clustersched_bad_line.txt");
+  check(loaded && s1.metrics().total == 1, "malformed line is skipped, good line loads");
+  check(s1.lastMessage[0] != '\0', "malformed line produces a lastMessage");
+
+  // duplicate id
+  writeTextFile("/tmp/clustersched_dup.txt",
+                "1 first 2 32 4 3 0 -\n"
+                "1 second 2 32 4 3 0 -\n");
+  Scheduler s2;
+  s2.loadNodes("data/nodes.txt");
+  s2.loadJobs("/tmp/clustersched_dup.txt");
+  check(s2.metrics().total == 1, "duplicate id line is skipped");
+  check(s2.lastMessage[0] != '\0', "duplicate id produces a lastMessage");
+
+  // missing file
+  Scheduler s3;
+  check(!s3.loadNodes("data/does_not_exist.txt"), "missing nodes file returns false");
+  check(s3.lastMessage[0] != '\0', "missing nodes file produces a lastMessage");
+  check(!s3.loadJobs("data/does_not_exist.txt"), "missing jobs file returns false");
+  check(s3.lastMessage[0] != '\0', "missing jobs file produces a lastMessage");
+
+  // unknown parent
+  writeTextFile("/tmp/clustersched_orphan.txt",
+                "1 orphan 2 32 4 3 0 99\n");
+  Scheduler s4;
+  s4.loadNodes("data/nodes.txt");
+  s4.loadJobs("/tmp/clustersched_orphan.txt");
+  Job* orphan = s4.getJob(1);
+  check(orphan != nullptr && orphan->status == REJECTED &&
+            strcmp(orphan->reason, "unknown parent") == 0,
+        "job with unknown parent is REJECTED");
+  check(s4.lastMessage[0] != '\0', "unknown parent produces a lastMessage");
+}
+
 int main() {
   testQueue();
   testHeap();
   testHashTable();
   testAvl();
+  testGraph();
+  testScenarioSmall();
+  testScenarioFcfs();
+  testScenarioDeps();
+  testScenarioCycle();
+  testErrorHandling();
   printf("%d passed, %d failed\n", gPassed, gFailed);
   return gFailed == 0 ? 0 : 1;
 }
