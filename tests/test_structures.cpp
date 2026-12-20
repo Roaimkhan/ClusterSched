@@ -10,6 +10,7 @@
 #include "../modules/Queue.h"
 #include "../modules/Heap.h"
 #include "../modules/HashTable.h"
+#include "../modules/AVLTree.h"
 
 static int gPassed = 0;
 static int gFailed = 0;
@@ -176,10 +177,89 @@ static void testHashTable() {
   big.forEach(deleteVisit, nullptr);
 }
 
+// ---------------------------------------------------------------- AVL tests
+
+// Builds a Node with the given identity and free resources. O(1).
+static Node makeNode(int id, int gpus, int memGB) {
+  Node n;
+  memset(&n, 0, sizeof(Node));
+  n.id = id;
+  snprintf(n.name, sizeof(n.name), "node-%d", id);
+  n.totalGPUs = gpus;
+  n.freeGPUs = gpus;
+  n.totalMem = memGB;
+  n.freeMem = memGB;
+  return n;
+}
+
+static void testAvl() {
+  printf("-- AVLTree --\n");
+  AVLTree empty;
+  Node* probe = nullptr;
+  probe = empty.findBestFit(1, 1);
+  check(probe == nullptr, "findBestFit on empty tree is nullptr");
+  empty.remove(probe);  // removing nullptr-keyed search result must not crash (no-op)
+  check(empty.collect(nullptr, 0) == 0, "collect on empty tree returns 0");
+
+  // sorted inserts must stay balanced (a plain BST would reach height 100)
+  static Node sorted[100];
+  AVLTree t;
+  for (int i = 0; i < 100; i++) {
+    sorted[i] = makeNode(i + 1, i + 1, 1024);
+    t.insert(&sorted[i]);
+  }
+  Node* out[100];
+  int total = t.collect(out, 100);
+  bool inOrder = true;
+  for (int i = 0; i < total; i++) {
+    if (out[i]->id != i + 1) inOrder = false;
+  }
+  check(total == 100 && inOrder, "collect after sorted inserts is in-order by key");
+  check(t.height() <= 12, "AVL stays balanced after 100 sorted inserts");
+
+  // best-fit over the standard three-node cluster
+  Node n1 = makeNode(1, 8, 256);
+  Node n2 = makeNode(2, 4, 128);
+  Node n3 = makeNode(3, 2, 64);
+  AVLTree cluster;
+  cluster.insert(&n1);
+  cluster.insert(&n2);
+  cluster.insert(&n3);
+  check(cluster.findBestFit(1, 10) == &n3, "best fit picks smallest GPU node");
+  check(cluster.findBestFit(4, 200) == &n1, "best fit skips nodes short on memory");
+  check(cluster.findBestFit(4, 10) == &n2, "best fit picks exact GPU match");
+  check(cluster.findBestFit(16, 10) == nullptr, "best fit nullptr when no GPU fits");
+  check(cluster.findBestFit(2, 500) == nullptr, "best fit nullptr when no memory fits");
+
+  // scheduler pattern: remove before freeGPUs changes, then reinsert
+  cluster.remove(&n3);
+  n3.freeGPUs -= 1;   // now 1 free GPU
+  n3.freeMem -= 10;   // now 54 free mem
+  cluster.insert(&n3);
+  check(cluster.findBestFit(2, 10) == &n2, "node with 1 free GPU no longer fits 2-GPU jobs");
+  check(cluster.findBestFit(1, 50) == &n3, "node still findable after key change");
+  check(cluster.findBestFit(1, 55) == &n2, "best fit walks past a node short on memory");
+
+  // deletes: remove leaf, root, and drain the big sorted tree
+  cluster.remove(&n2);
+  cluster.remove(&n1);
+  cluster.remove(&n3);
+  check(cluster.collect(out, 100) == 0 && cluster.height() == 0, "tree empty after deleting all");
+  AVLTree drain;
+  for (int i = 0; i < 100; i++) drain.insert(&sorted[i]);
+  for (int i = 0; i < 100; i++) drain.remove(&sorted[i]);
+  check(drain.collect(out, 100) == 0 && drain.height() == 0, "draining 100 sorted nodes keeps tree valid");
+  drain.remove(&sorted[0]);  // removing an absent node is a safe no-op
+  check(true, "remove of absent key is a safe no-op");
+  drain.clear();
+  check(drain.collect(out, 100) == 0, "clear empties the tree");
+}
+
 int main() {
   testQueue();
   testHeap();
   testHashTable();
+  testAvl();
   printf("%d passed, %d failed\n", gPassed, gFailed);
   return gFailed == 0 ? 0 : 1;
 }
