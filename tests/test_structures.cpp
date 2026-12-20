@@ -521,6 +521,30 @@ static void testErrorHandling() {
   check(s4.lastMessage[0] != '\0', "unknown parent produces a lastMessage");
 }
 
+static void testScenarioLarge() {
+  printf("-- scenario jobs_large (policy comparison) --\n");
+  Scheduler p;
+  check(p.loadNodes("data/nodes.txt"), "load nodes for jobs_large");
+  check(p.loadJobs("data/jobs_large.txt"), "load jobs_large.txt succeeds");
+  runToFinish(p);
+  Metrics mp = p.metrics();
+  check(mp.total == 40 && mp.done + mp.rejected == mp.total && mp.done > 0,
+        "jobs_large runs all 40 jobs to completion");
+
+  Scheduler f;
+  f.loadNodes("data/nodes.txt");
+  f.loadJobs("data/jobs_large.txt");
+  f.setPolicy(POLICY_FCFS);
+  runToFinish(f);
+  Metrics mf = f.metrics();
+  check(fabs(mp.avgWait - mf.avgWait) > 0.01,
+        "FCFS and Priority give different average waits on jobs_large");
+  printf("INFO priority avgWait=%.2f avgTurnaround=%.2f util=%.1f%%\n", mp.avgWait,
+         mp.avgTurnaround, mp.gpuUtilPct);
+  printf("INFO fcfs avgWait=%.2f avgTurnaround=%.2f util=%.1f%%\n", mf.avgWait, mf.avgTurnaround,
+         mf.gpuUtilPct);
+}
+
 int main() {
   testQueue();
   testHeap();
@@ -532,6 +556,7 @@ int main() {
   testScenarioDeps();
   testScenarioCycle();
   testErrorHandling();
+  testScenarioLarge();
   printf("%d passed, %d failed\n", gPassed, gFailed);
   return gFailed == 0 ? 0 : 1;
 }
