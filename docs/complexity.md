@@ -28,8 +28,7 @@ Every operation in ClusterSched, its cost, and where it is used.
 - **Memory.** Every structure allocates with `new` and frees with `delete` in
   its destructor (`Queue` frees its nodes, `JobHeap` its raw array, `HashTable`
   its entries, `AVLTree` its AVL nodes, `Graph` its edges, `Scheduler` every
-  Job and Node it owns). The test binary is built with
-  `-fsanitize=address,undefined` and runs leak-free.
+  Job and Node it owns).
 
 ## Where each structure earns its place
 

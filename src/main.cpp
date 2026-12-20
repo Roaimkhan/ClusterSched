@@ -1,5 +1,3 @@
-// main.cpp - window loop; owns the Scheduler and wires the GUI buttons to it
-// (spec sections 16 and 17). Only this file and Gui.cpp include SFML.
 
 #include <SFML/Graphics.hpp>
 
@@ -11,7 +9,6 @@
 #include "Gui.h"
 #include "Scheduler.h"
 
-// Hard-coded data set list so no file dialog is needed (spec section 16).
 struct Dataset {
   const char* label;
   const char* path;
@@ -25,7 +22,6 @@ static const Dataset kDatasets[] = {
 static const int kDatasetCount = 4;
 static const float kSpeeds[3] = {1.0f, 0.5f, 0.2f};
 
-// Builds a random job for Add Random Job (8-GPU jobs are rare). O(1).
 static Job randomJob(int id) {
   Job j;
   memset(&j, 0, sizeof(Job));
@@ -51,7 +47,6 @@ static Job randomJob(int id) {
   return j;
 }
 
-// Loads a data set into a fresh scheduler state; keeps warnings in lastMessage. O(J log J).
 static void loadDataset(Scheduler& sched, int idx) {
   sched.reset();
   sched.loadNodes("data/nodes.txt");
@@ -61,7 +56,6 @@ static void loadDataset(Scheduler& sched, int idx) {
   }
 }
 
-// Applies the action for a clicked top-bar button. O(1) per button.
 static void handleButton(int btn, Scheduler& sched, AppState& st) {
   if (btn == BTN_NONE) return;
   if (btn == BTN_START) {
@@ -117,7 +111,6 @@ int main() {
   }
 
 #if SFML_VERSION_MAJOR >= 3
-  // SFML 3: VideoMode takes a Vector2u.
   sf::RenderWindow window(sf::VideoMode(sf::Vector2u(1280, 720)),
                           "ClusterSched - AI Computing Resource Allocation");
 #else
@@ -130,7 +123,6 @@ int main() {
 
   while (window.isOpen()) {
 #if SFML_VERSION_MAJOR >= 3
-    // SFML 3: pollEvent returns an optional Event; dispatch with is/getIf.
     while (auto ev = window.pollEvent()) {
       if (ev->is<sf::Event::Closed>()) window.close();
       if (const auto* mb = ev->getIf<sf::Event::MouseButtonPressed>()) {
@@ -140,7 +132,6 @@ int main() {
       }
     }
 #else
-    // SFML 2 (spec section 0): classic event struct.
     sf::Event event;
     while (window.pollEvent(event)) {
       if (event.type == sf::Event::Closed) window.close();
@@ -159,7 +150,7 @@ int main() {
         acc -= st.secondsPerTick;
       }
     }
-    if (sched.isFinished()) st.running = false;  // auto-pause at the end
+    if (sched.isFinished()) st.running = false;
 
     window.clear(sf::Color(28, 30, 38));
     gui.drawAll(window, sched, st);

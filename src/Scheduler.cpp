@@ -6,8 +6,6 @@
 
 #include "../modules/FileIO.h"
 
-// ---- file-scope contexts for forEach callbacks -----------------------------
-
 struct NodeMaxCtx { int maxG; int maxM; };
 struct CapacityCtx { Scheduler* s; int maxG; int maxM; };
 struct CycleCtx { Scheduler* s; bool found; };
@@ -16,8 +14,6 @@ struct WaitCtx { Job** out; int maxN; int count; int total; };
 struct MetricCtx { double waitSum, turnSum, gpuTicks; int done, rejected, makespan; };
 struct RowCtx { Job** rows; int count; };
 struct DepLine { int childId; char text[128]; };
-
-// ---- construction / destruction -------------------------------------------
 
 Scheduler::Scheduler()
     : submitHeap(bySubmitTick),
@@ -34,8 +30,6 @@ Scheduler::~Scheduler() {
   jobs.forEach(cbDeleteJob, nullptr);
   nodes.forEach(cbDeleteNode, nullptr);
 }
-
-// ---- small helpers ---------------------------------------------------------
 
 void Scheduler::rejectJob(Job* j, const char* why) {
   j->status = REJECTED;
@@ -74,8 +68,6 @@ void Scheduler::largestNode(int* outGPUs, int* outMem) const {
 Job* Scheduler::getJob(int id) const { return jobById(id); }
 
 Node* Scheduler::getNode(int id) const { return nodeById(id); }
-
-// ---- static forEach callbacks ----------------------------------------------
 
 void Scheduler::cbDeleteJob(Job*& j, void*) {
   delete j;
@@ -152,8 +144,6 @@ void Scheduler::cbCollectRows(Job* const& j, void* ctx) {
   r->count++;
 }
 
-// ---- loading ---------------------------------------------------------------
-
 bool Scheduler::loadNodes(const char* path) {
   lastMessage[0] = '\0';
   FILE* f = fopen(path, "r");
@@ -188,7 +178,6 @@ bool Scheduler::loadJobs(const char* path) {
     return false;
   }
 
-  // Phase 1: parse every line; remember dependency text per child id.
   const int kMaxDeps = 1024;
   DepLine* depLines = new DepLine[kMaxDeps];
   int depCount = 0;
@@ -219,7 +208,6 @@ bool Scheduler::loadJobs(const char* path) {
   }
   fclose(f);
 
-  // Finalize step 1: resolve parents (unknown parent -> reject; else edge + indegree).
   for (int i = 0; i < depCount; i++) {
     Job* child = jobById(depLines[i].childId);
     if (child == nullptr) continue;
@@ -238,13 +226,11 @@ bool Scheduler::loadJobs(const char* path) {
   }
   delete[] depLines;
 
-  // Finalize step 2: capacity check against the largest node.
   CapacityCtx cap;
   cap.s = this;
   largestNode(&cap.maxG, &cap.maxM);
   jobs.forEach(cbCapacity, &cap);
 
-  // Finalize step 3: Kahn pass; anything left with kahnIn > 0 sits in a cycle.
   deps.kahnPass(jobs);
   CycleCtx cyc;
   cyc.s = this;
@@ -252,7 +238,6 @@ bool Scheduler::loadJobs(const char* path) {
   jobs.forEach(cbRejectCycle, &cyc);
   if (cyc.found) snprintf(lastMessage, sizeof(lastMessage), "dependency cycle detected");
 
-  // Finalize step 4: reject children of rejected jobs until nothing changes.
   bool changed = true;
   while (changed) {
     changed = false;
@@ -262,7 +247,6 @@ bool Scheduler::loadJobs(const char* path) {
     jobs.forEach(cbPropagate, &pc);
   }
 
-  // Finalize step 5: every surviving job enters the submit heap.
   jobs.forEach(cbPushSubmit, &submitHeap);
   return true;
 }
@@ -313,10 +297,7 @@ void Scheduler::reset() {
   lastMessage[0] = '\0';
 }
 
-// ---- simulation ------------------------------------------------------------
-
 void Scheduler::step() {
-  // 1. FINISH jobs whose endTick has arrived; release resources; wake children.
   while (runningHeap.size() > 0 && runningHeap.top()->endTick <= now) {
     Job* j = runningHeap.pop();
     Node* n = nodeById(j->nodeId);
@@ -336,14 +317,12 @@ void Scheduler::step() {
     }
   }
 
-  // 2. SUBMIT jobs whose submitTick has arrived.
   while (submitHeap.size() > 0 && submitHeap.top()->submitTick <= now) {
     Job* j = submitHeap.pop();
     if (j->indegree == 0) makePending(j);
     else j->status = WAITING_DEPS;
   }
 
-  // 3. AGING: boost effective priority of jobs that have waited, then rebuild.
   if (aging && policy == POLICY_PRIORITY) {
     for (int i = 0; i < pendingHeap.size(); i++) {
       Job* j = pendingHeap.at(i);
@@ -352,7 +331,6 @@ void Scheduler::step() {
     pendingHeap.rebuild();
   }
 
-  // 4. SCHEDULE: best-fit every pending job that fits; hold the rest for next tick.
   Queue<Job*> hold;
   while (pendingHeap.size() > 0) {
     Job* j = pendingHeap.pop();
@@ -391,8 +369,6 @@ bool Scheduler::isFinished() const {
 }
 
 int Scheduler::tick() const { return now; }
-
-// ---- snapshots and metrics --------------------------------------------------
 
 Metrics Scheduler::metrics() const {
   MetricCtx m;

@@ -14,17 +14,3 @@ The two policies give different average waits, as section 17 requires: the
 priority policy lets high-priority jobs jump ahead of older low-priority ones,
 so important work starts sooner at the cost of starving the tail; FCFS serves
 everything strictly in submission order, which raises the average wait.
-
-Reproduce with:
-
-```
-g++ -std=c++17 -Wall -Wextra -g -I. /tmp/policy_driver.cpp ...
-```
-
-or simply run the test suite — `tests/test_structures.cpp` asserts that the
-two average waits differ and prints both pairs of numbers as `INFO` lines:
-
-```
-INFO priority avgWait=27.93 avgTurnaround=35.12 util=32.1%
-INFO fcfs avgWait=31.68 avgTurnaround=38.88 util=30.6%
-```

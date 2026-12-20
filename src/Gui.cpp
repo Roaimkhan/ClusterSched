@@ -3,13 +3,11 @@
 #include <cstdio>
 #include <cstring>
 
-// Panel rectangles from spec section 16.
 static const float kNodesX = 10, kNodesY = 60, kNodesW = 410, kNodesH = 370;
 static const float kQueuesX = 430, kQueuesY = 60, kQueuesW = 420, kQueuesH = 370;
 static const float kMetricsX = 860, kMetricsY = 60, kMetricsW = 410, kMetricsH = 370;
 static const float kGanttX = 10, kGanttY = 440, kGanttW = 1260, kGanttH = 270;
 
-// Top-bar button rectangles (label text is composed at draw time).
 struct BtnRect { float x, y, w, h; int id; };
 static const BtnRect kButtons[] = {
     {10, 6, 90, 30, BTN_START},     {106, 6, 60, 30, BTN_STEP},
@@ -21,35 +19,30 @@ static const int kButtonCount = 8;
 static const char* kSpeedLabels[3] = {"1x", "2x", "5x"};
 static const char* kDatasetLabels[4] = {"small", "deps", "cycle", "large"};
 
-// Panel background / text colors. O(1).
 static sf::Color panelBg() { return sf::Color(38, 42, 52); }
 static sf::Color panelFg() { return sf::Color(232, 234, 242); }
 static sf::Color dimFg() { return sf::Color(196, 200, 212); }
 
-// Bar color by fill ratio: green below 50%, yellow to 80%, red above. O(1).
 static sf::Color barColor(double pct) {
   if (pct < 0.5) return sf::Color(70, 180, 90);
   if (pct <= 0.8) return sf::Color(230, 200, 60);
   return sf::Color(220, 80, 70);
 }
 
-// Deterministic per-job colour from the job id (spec section 16). O(1).
 static sf::Color jobColor(int id) {
   return sf::Color((id * 47) % 200 + 55, (id * 91) % 200 + 55, (id * 133) % 200 + 55);
 }
 
-// Lighter shade used for jobs still running. O(1).
 static sf::Color lighter(sf::Color c) {
   int r = c.r + 55 > 255 ? 255 : c.r + 55;
   int g = c.g + 55 > 255 ? 255 : c.g + 55;
   int b = c.b + 55 > 255 ? 255 : c.b + 55;
-  // plain unsigned char converts to both SFML color types (2.x Uint8, 3.x fixed-width)
   return sf::Color((unsigned char)r, (unsigned char)g, (unsigned char)b);
 }
 
 bool Gui::loadFont(const char* path) {
 #if SFML_VERSION_MAJOR >= 3
-  if (!font.openFromFile(path)) {  // SFML 3 renamed loadFromFile
+  if (!font.openFromFile(path)) {
 #else
   if (!font.loadFromFile(path)) {
 #endif
@@ -62,7 +55,6 @@ bool Gui::loadFont(const char* path) {
 void Gui::drawText(sf::RenderWindow& w, const char* str, float x, float y, unsigned size,
                    sf::Color c) {
 #if SFML_VERSION_MAJOR >= 3
-  // SFML 3 Text has no default constructor or setFont; the font goes in the ctor.
   sf::Text t(font, str, size);
 #else
   sf::Text t;
@@ -70,7 +62,7 @@ void Gui::drawText(sf::RenderWindow& w, const char* str, float x, float y, unsig
   t.setString(str);
   t.setCharacterSize(size);
 #endif
-  t.setPosition(sf::Vector2f(x, y));  // Vector2f overload exists in both versions
+  t.setPosition(sf::Vector2f(x, y));
   t.setFillColor(c);
   w.draw(t);
 }
@@ -78,7 +70,7 @@ void Gui::drawText(sf::RenderWindow& w, const char* str, float x, float y, unsig
 void Gui::fillRect(sf::RenderWindow& w, float x, float y, float bw, float bh, sf::Color c) {
   if (bw <= 0 || bh <= 0) return;
   sf::RectangleShape r(sf::Vector2f(bw, bh));
-  r.setPosition(sf::Vector2f(x, y));  // Vector2f overload exists in both versions
+  r.setPosition(sf::Vector2f(x, y));
   r.setFillColor(c);
   w.draw(r);
 }
@@ -134,7 +126,6 @@ void Gui::drawTopBar(sf::RenderWindow& w, const Scheduler& s, const AppState& st
     if (tx < b.x + 6) tx = b.x + 6;
     drawText(w, label, tx, b.y + 7, 14, panelFg());
   }
-  // Tick counter and status line (Scheduler.lastMessage).
   char buf[160];
   snprintf(buf, sizeof(buf), "Tick: %d", s.tick());
   drawText(w, buf, 950, 8, 15, panelFg());
@@ -180,7 +171,6 @@ void Gui::drawNodes(sf::RenderWindow& w, const Scheduler& s, const AppState&) {
     fillRect(w, barX, cy + 40, barW, 9, sf::Color(30, 32, 40));
     fillRect(w, barX, cy + 40, (float)(barW * memPct), 9, barColor(memPct));
 
-    // Up to four running job names on this node.
     float jy = cy + 54;
     int shown = 0;
     for (int k = 0; k < nRun && shown < 4; k++) {
@@ -266,7 +256,6 @@ void Gui::drawGantt(sf::RenderWindow& w, const Scheduler& s, const AppState&) {
 
   Node* nodes[64];
   int n = s.snapshotNodes(nodes, 64);
-  // Stable rows: sort the snapshot copy by node id (display-only).
   for (int i = 1; i < n; i++) {
     Node* key = nodes[i];
     int k = i - 1;
@@ -281,18 +270,16 @@ void Gui::drawGantt(sf::RenderWindow& w, const Scheduler& s, const AppState&) {
   float x0 = kGanttX + labelW;
   float chartW = kGanttW - labelW - 10;
   int now = s.tick();
-  double denom = now + 5 > 20 ? now + 5 : 20;  // pixels per tick = chartW / denom
+  double denom = now + 5 > 20 ? now + 5 : 20;
   double scale = chartW / denom;
   float rowTop = kGanttY + 24;
   float axisH = 14;
   float rowH = n > 0 ? (kGanttH - 24 - axisH) / n : 0;
   char buf[64];
 
-  // One rectangle per job on its node's row; finished jobs solid, running lighter.
   Job* running[64];
   int nRun = s.snapshotRunning(running, 64);
 
-  // finished jobs first
   const Queue<Job*>& log = s.completedLog();
   for (int pass = 0; pass < 2; pass++) {
     int count = pass == 0 ? log.size() : nRun;
@@ -324,7 +311,6 @@ void Gui::drawGantt(sf::RenderWindow& w, const Scheduler& s, const AppState&) {
     }
   }
 
-  // Node row labels and separators.
   for (int r = 0; r < n; r++) {
     float by = rowTop + r * rowH;
     snprintf(buf, sizeof(buf), "%s", nodes[r]->name);
@@ -332,11 +318,9 @@ void Gui::drawGantt(sf::RenderWindow& w, const Scheduler& s, const AppState&) {
     fillRect(w, x0, by + rowH - 1, chartW, 1, sf::Color(54, 58, 70));
   }
 
-  // Vertical line at the current tick.
   float nowX = x0 + (float)(now * scale);
   fillRect(w, nowX, rowTop, 1, n * rowH, sf::Color(250, 250, 255));
 
-  // Time axis labels under the rows.
   float axisY = rowTop + n * rowH + 1;
   int step = (int)(denom / 10) + 1;
   if (step < 1) step = 1;

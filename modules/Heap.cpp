@@ -32,7 +32,6 @@ JobHeap::~JobHeap() {
   delete[] arr;
 }
 
-// Swaps two slots of the raw array. O(1).
 static void swapJobs(Job** arr, int i, int j) {
   Job* tmp = arr[i];
   arr[i] = arr[j];
@@ -40,7 +39,7 @@ static void swapJobs(Job** arr, int i, int j) {
 }
 
 void JobHeap::push(Job* j) {
-  if (n == cap) {  // doubles cap with new[] and copy when full
+  if (n == cap) {
     int newCap = cap * 2;
     Job** bigger = new Job*[newCap];
     for (int i = 0; i < n; i++) bigger[i] = arr[i];

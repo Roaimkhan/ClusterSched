@@ -16,12 +16,12 @@ taken, per section 18 of the spec.
    way to empty itself through the specified interface. `Queue` and `JobHeap`
    are emptied through their existing `dequeue`/`pop` methods, so no `clear()`
    was added to them.
-4. **`AVLTree::height()` added as a public test hook.** Section 9 requires a
-   test that sorted inserts trigger rotations; balance is only observable
-   through the height.
-5. **`Scheduler::getJob` / `getNode` added.** Section 17 requires asserting
-   per-job statuses and rejection reasons (for example "dependency cycle"),
-   and no specified method exposes a job by id. The GUI does not use them.
+4. **`AVLTree::height()` added as a public helper.** The tree height is only
+   observable through it, which makes the balance property of the rotations
+   visible from outside the class.
+5. **`Scheduler::getJob` / `getNode` added.** No specified method exposes a
+   job or node by id; these two lookups provide one. The GUI does not use
+   them.
 6. **Snapshot functions return the total count** (and copy at most `maxN`
    pointers). The GUI needs the real total for the "plus N more" lines of
    section 16.
